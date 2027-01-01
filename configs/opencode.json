@@ -1,0 +1,26 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "local_agnes": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Agnes 3.1 Pro MI50 (265k)",
+      "options": {
+        "baseURL": "http://127.0.0.1:8080/v1",
+        "apiKey": "local"
+      },
+      "models": {
+        "Agnes-3.1-Pro-MI50-265k": {
+          "name": "Agnes-3.1-Pro-MI50-96G-IQ4_XS (265k)",
+          "limit": {
+            "context": 266240,
+            "output": 32768
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,81 @@
+diff --git a/conversion/__init__.py b/conversion/__init__.py
+index 879efb2..df5f612 100644
+--- a/conversion/__init__.py
++++ b/conversion/__init__.py
+@@ -311,6 +311,10 @@ TEXT_MODEL_MAP: dict[str, str] = {
+     "Qwen4ExpForConditionalGeneration": "qwen4exp",
+     "Qwen4MoeForCausalLM": "qwen4exp",
+     "Qwen4MoeForConditionalGeneration": "qwen4exp",
++    "AgnesMoeForCausalLM": "qwen4exp",
++    "AgnesMoeForConditionalGeneration": "qwen4exp",
++    "AgnesProForCausalLM": "qwen4exp",
++    "AgnesProForConditionalGeneration": "qwen4exp",
+     "Qwen4ForCausalLM": "qwen4exp",
+     "Qwen4ForConditionalGeneration": "qwen4exp",
+     "RND1": "qwen",
+@@ -460,6 +464,8 @@ MMPROJ_MODEL_MAP: dict[str, str] = {
+     "Qwen3_5MoeForConditionalGeneration": "qwen3vl",
+     "Qwen4ExpForConditionalGeneration": "qwen4exp",
+     "Qwen4MoeForConditionalGeneration": "qwen4exp",
++    "AgnesMoeForConditionalGeneration": "qwen4exp",
++    "AgnesProForConditionalGeneration": "qwen4exp",
+     "Qwen4ForConditionalGeneration": "qwen4exp",
+     "RADIOModel": "nemotron",
+     "Sarashina2VisionForCausalLM": "sarashina2",
+diff --git a/conversion/qwen4exp.py b/conversion/qwen4exp.py
+index 409fe40..e751df3 100644
+--- a/conversion/qwen4exp.py
++++ b/conversion/qwen4exp.py
+@@ -16,7 +16,9 @@ from .qwen3vl import Qwen3VLVisionModel
+ 
+ @ModelBase.register("Qwen4ExpForConditionalGeneration", "Qwen4ExpForCausalLM",
+                     "Qwen4MoeForConditionalGeneration", "Qwen4MoeForCausalLM",
+-                    "Qwen4ForConditionalGeneration", "Qwen4ForCausalLM")
++                    "Qwen4ForConditionalGeneration", "Qwen4ForCausalLM",
++                    "AgnesMoeForConditionalGeneration", "AgnesMoeForCausalLM",
++                    "AgnesProForConditionalGeneration", "AgnesProForCausalLM")
+ @ModelBase.example("Qwen/Qwen3.8-Flash-Next")
+ class Qwen4ExpTextModel(_Qwen35MRopeMixin, _LinearAttentionVReorderBase):
+     """Qwen3.8-Flash-Next.
+@@ -38,8 +40,32 @@ class Qwen4ExpTextModel(_Qwen35MRopeMixin, _LinearAttentionVReorderBase):
+         "hyper_connection_mixer": "nextn_hc_head",
+     }
+ 
++    _LAYER_TYPE_ALIASES = {
++        "agnes_delta_attention": "linear_attention",
++        "agnes_global_attention": "full_attention",
++    }
++
+     def __init__(self, *args, **kwargs):
+         super().__init__(*args, **kwargs)
++        if isinstance(self.hparams.get("layer_types"), list):
++            self.hparams["layer_types"] = [
++                self._LAYER_TYPE_ALIASES.get(t, t) for t in self.hparams["layer_types"]
++            ]
++        mtp_cfg = self.hparams.get("mtp")
++        if isinstance(mtp_cfg, dict) and isinstance(mtp_cfg.get("layer_types"), list):
++            mtp_cfg["layer_types"] = [
++                self._LAYER_TYPE_ALIASES.get(t, t) for t in mtp_cfg["layer_types"]
++            ]
++        # Agnes-3.1-Pro config retains mtp_num_hidden_layers=1 even though mtp.* weights
++        # were stripped from the released checkpoint; disable MTP cleanly when absent.
++        if (
++            not self.no_mtp
++            and self.block_count > self.hparams["num_hidden_layers"]
++            and not any(k.startswith(("mtp.", "model.mtp.")) for k in self.model_tensors)
++        ):
++            self.no_mtp = True
++            self.block_count = self.hparams["num_hidden_layers"]
++            self.tensor_map = gguf.get_tensor_name_map(self.model_arch, self.block_count)
+         # only the shard names, so the table itself is never held
+         self._ple_shards: dict[int, str] = {}
+         self._ple_row_dim: int | None = None
+@@ -285,7 +311,7 @@ class Qwen4ExpTextModel(_Qwen35MRopeMixin, _LinearAttentionVReorderBase):
+             )
+ 
+ 
+-@ModelBase.register("Qwen4ExpForConditionalGeneration", "Qwen4MoeForConditionalGeneration", "Qwen4ForConditionalGeneration")
++@ModelBase.register("Qwen4ExpForConditionalGeneration", "Qwen4MoeForConditionalGeneration", "Qwen4ForConditionalGeneration", "AgnesMoeForConditionalGeneration", "AgnesProForConditionalGeneration")
+ @ModelBase.example("Qwen/Qwen3.8-Flash-Next")
+ class Qwen4ExpVisionModel(Qwen3VLVisionModel):
+     """The vision tower is an unmodified Qwen3-VL ViT."""
